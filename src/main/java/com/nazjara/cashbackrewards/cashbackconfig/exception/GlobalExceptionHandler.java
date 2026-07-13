@@ -1,5 +1,7 @@
 package com.nazjara.cashbackrewards.cashbackconfig.exception;
 
+import com.nazjara.cashbackrewards.earning.exception.InvalidPurchaseAmountException;
+
 import java.util.stream.Collectors;
 
 import org.springframework.http.HttpHeaders;
@@ -69,6 +71,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   public ProblemDetail handleInvalidConfigChange(InvalidConfigChangeException ex) {
     var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
     problem.setTitle("Invalid configuration change");
+    return problem;
+  }
+
+  /**
+   * Maps an {@link InvalidPurchaseAmountException} to a 400 response.
+   *
+   * @param ex the thrown exception
+   * @return a 400 {@link ProblemDetail} titled "Invalid purchase amount"
+   */
+  @ExceptionHandler(InvalidPurchaseAmountException.class)
+  public ProblemDetail handleInvalidPurchaseAmount(InvalidPurchaseAmountException ex) {
+    log.warn("Invalid purchase amount: {}", ex.getMessage());
+    var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+    problem.setTitle("Invalid purchase amount");
     return problem;
   }
 
