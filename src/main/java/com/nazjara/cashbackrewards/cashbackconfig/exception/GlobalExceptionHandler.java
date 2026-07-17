@@ -1,6 +1,7 @@
 package com.nazjara.cashbackrewards.cashbackconfig.exception;
 
 import com.nazjara.cashbackrewards.earning.exception.InvalidPurchaseAmountException;
+import com.nazjara.cashbackrewards.refund.exception.RefundOwnershipMismatchException;
 
 import java.util.stream.Collectors;
 
@@ -85,6 +86,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     log.warn("Invalid purchase amount: {}", ex.getMessage());
     var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
     problem.setTitle("Invalid purchase amount");
+    return problem;
+  }
+
+  /**
+   * Maps a {@link RefundOwnershipMismatchException} to a 404 response.
+   *
+   * @param ex the thrown exception
+   * @return a 404 {@link ProblemDetail} titled "Cashback entry not found"
+   */
+  @ExceptionHandler(RefundOwnershipMismatchException.class)
+  public ProblemDetail handleRefundOwnershipMismatch(RefundOwnershipMismatchException ex) {
+    log.warn("Refund ownership mismatch: {}", ex.getMessage());
+    var problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+    problem.setTitle("Cashback entry not found");
     return problem;
   }
 

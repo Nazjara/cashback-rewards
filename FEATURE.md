@@ -6,12 +6,6 @@ US2 ripples applied; Gate B approved. Each story feeds `writing-plans` as its sp
 **Open questions:** 0 (0 blocking)
 **Last updated:** 2026-07-07
 
-> **[READY]:** Gate B approved; the feature is finalized. All three stories are fully elaborated,
-> settled, and java.md-grounded; **0 open questions**. To implement a story, run **writing-plans**
-> against it (e.g. `Use writing-plans on US1 in FEATURE.md`) — it reads the story as its spec and
-> inherits the Assumptions & constraints section; subtask breakdown and sizing happen there, not
-> here. Then executing-plans / subagent-driven-development turns each plan into code.
-
 ## Overview
 Customers earn cashback on purchases with partner merchants. Cashback is a
 per-merchant percentage of the purchase amount, bounded by two per-merchant earning

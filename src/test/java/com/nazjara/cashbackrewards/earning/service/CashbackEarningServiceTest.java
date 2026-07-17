@@ -10,6 +10,7 @@ import com.nazjara.cashbackrewards.earning.dto.EarnCashbackRequest;
 import com.nazjara.cashbackrewards.earning.exception.InvalidPurchaseAmountException;
 import com.nazjara.cashbackrewards.earning.model.CashbackEntry;
 import com.nazjara.cashbackrewards.earning.model.RewardsBalance;
+import com.nazjara.cashbackrewards.refund.dao.RefundReversalRepository;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -47,6 +48,9 @@ class CashbackEarningServiceTest {
   private RewardsBalanceRepository rewardsBalanceRepository;
 
   @Mock
+  private RefundReversalRepository refundReversalRepository;
+
+  @Mock
   private PlatformTransactionManager transactionManager;
 
   private CashbackEarningService service;
@@ -54,7 +58,7 @@ class CashbackEarningServiceTest {
   @BeforeEach
   void setUp() {
     var properties = new CashbackEarningProperties();
-    service = new CashbackEarningService(configRepository, cashbackEntryRepository, rewardsBalanceRepository, properties, transactionManager);
+    service = new CashbackEarningService(configRepository, cashbackEntryRepository, rewardsBalanceRepository, refundReversalRepository, properties, transactionManager);
   }
 
   private MerchantCashbackConfig activeConfig(BigDecimal rate, BigDecimal perTransactionCap, BigDecimal monthlyCap) {
@@ -71,6 +75,7 @@ class CashbackEarningServiceTest {
     when(rewardsBalanceRepository.findByCustomerIdAndMerchantIdForUpdate(1L, 1L)).thenReturn(Optional.of(balance));
     when(cashbackEntryRepository.findByPurchaseId("p-1")).thenReturn(Optional.empty());
     when(cashbackEntryRepository.sumCreditedAmount(1L, 1L, MONTH_START, MONTH_END)).thenReturn(BigDecimal.ZERO);
+    when(refundReversalRepository.sumReversedAmountForMonth(1L, 1L, MONTH_START, MONTH_END)).thenReturn(BigDecimal.ZERO);
 
     var result = service.earn(request);
 
@@ -87,6 +92,7 @@ class CashbackEarningServiceTest {
     when(rewardsBalanceRepository.findByCustomerIdAndMerchantIdForUpdate(1L, 1L)).thenReturn(Optional.of(balance));
     when(cashbackEntryRepository.findByPurchaseId("p-2")).thenReturn(Optional.empty());
     when(cashbackEntryRepository.sumCreditedAmount(1L, 1L, MONTH_START, MONTH_END)).thenReturn(BigDecimal.ZERO);
+    when(refundReversalRepository.sumReversedAmountForMonth(1L, 1L, MONTH_START, MONTH_END)).thenReturn(BigDecimal.ZERO);
 
     var result = service.earn(request);
 
@@ -102,6 +108,7 @@ class CashbackEarningServiceTest {
     when(rewardsBalanceRepository.findByCustomerIdAndMerchantIdForUpdate(1L, 1L)).thenReturn(Optional.of(balance));
     when(cashbackEntryRepository.findByPurchaseId("p-3")).thenReturn(Optional.empty());
     when(cashbackEntryRepository.sumCreditedAmount(1L, 1L, MONTH_START, MONTH_END)).thenReturn(new BigDecimal("1.50"));
+    when(refundReversalRepository.sumReversedAmountForMonth(1L, 1L, MONTH_START, MONTH_END)).thenReturn(BigDecimal.ZERO);
 
     var result = service.earn(request);
 
@@ -145,6 +152,7 @@ class CashbackEarningServiceTest {
     when(rewardsBalanceRepository.findByCustomerIdAndMerchantIdForUpdate(1L, 1L)).thenReturn(Optional.of(balance));
     when(cashbackEntryRepository.findByPurchaseId("p-6")).thenReturn(Optional.empty());
     when(cashbackEntryRepository.sumCreditedAmount(1L, 1L, MONTH_START, MONTH_END)).thenReturn(BigDecimal.ZERO);
+    when(refundReversalRepository.sumReversedAmountForMonth(1L, 1L, MONTH_START, MONTH_END)).thenReturn(BigDecimal.ZERO);
 
     var result = service.earn(request);
 
@@ -163,7 +171,7 @@ class CashbackEarningServiceTest {
   void rejectsPurchaseAmountAboveConfiguredMaximum() {
     var properties = new CashbackEarningProperties();
     properties.setMaxPurchaseAmount(new BigDecimal("1000.00"));
-    service = new CashbackEarningService(configRepository, cashbackEntryRepository, rewardsBalanceRepository, properties, transactionManager);
+    service = new CashbackEarningService(configRepository, cashbackEntryRepository, rewardsBalanceRepository, refundReversalRepository, properties, transactionManager);
     var request = new EarnCashbackRequest("p-8", 1L, 1L, new BigDecimal("1000.01"), PURCHASE_TIME);
 
     assertThatThrownBy(() -> service.earn(request)).isInstanceOf(InvalidPurchaseAmountException.class);
@@ -178,6 +186,7 @@ class CashbackEarningServiceTest {
     when(rewardsBalanceRepository.findByCustomerIdAndMerchantIdForUpdate(1L, 1L)).thenReturn(Optional.of(balance));
     when(cashbackEntryRepository.findByPurchaseId("p-9")).thenReturn(Optional.empty());
     when(cashbackEntryRepository.sumCreditedAmount(1L, 1L, MONTH_START, MONTH_END)).thenReturn(BigDecimal.ZERO);
+    when(refundReversalRepository.sumReversedAmountForMonth(1L, 1L, MONTH_START, MONTH_END)).thenReturn(BigDecimal.ZERO);
     var entryCaptor = ArgumentCaptor.forClass(CashbackEntry.class);
 
     service.earn(request);
@@ -210,5 +219,21 @@ class CashbackEarningServiceTest {
     assertThat(result.balance()).isEqualByComparingTo("1.50");
     verify(cashbackEntryRepository, never()).save(any());
     verify(rewardsBalanceRepository, never()).save(any());
+  }
+
+  @Test
+  void netsReversedCashbackWhenComputingMonthlyHeadroom() {
+    var request = new EarnCashbackRequest("p-11", 1L, 1L, new BigDecimal("200.00"), PURCHASE_TIME);
+    var balance = RewardsBalance.builder().customerId(1L).merchantId(1L).balance(BigDecimal.ZERO).build();
+    when(configRepository.findEffectiveConfig(1L, PURCHASE_TIME))
+        .thenReturn(Optional.of(activeConfig(new BigDecimal("0.015"), new BigDecimal("50.00"), new BigDecimal("2.00"))));
+    when(rewardsBalanceRepository.findByCustomerIdAndMerchantIdForUpdate(1L, 1L)).thenReturn(Optional.of(balance));
+    when(cashbackEntryRepository.findByPurchaseId("p-11")).thenReturn(Optional.empty());
+    when(cashbackEntryRepository.sumCreditedAmount(1L, 1L, MONTH_START, MONTH_END)).thenReturn(new BigDecimal("2.00"));
+    when(refundReversalRepository.sumReversedAmountForMonth(1L, 1L, MONTH_START, MONTH_END)).thenReturn(new BigDecimal("1.50"));
+
+    var result = service.earn(request);
+
+    assertThat(result.creditedAmount()).isEqualByComparingTo("1.50");
   }
 }

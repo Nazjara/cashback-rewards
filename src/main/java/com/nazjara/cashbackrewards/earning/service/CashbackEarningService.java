@@ -11,6 +11,7 @@ import com.nazjara.cashbackrewards.earning.dto.EarnCashbackResponse;
 import com.nazjara.cashbackrewards.earning.exception.InvalidPurchaseAmountException;
 import com.nazjara.cashbackrewards.earning.model.CashbackEntry;
 import com.nazjara.cashbackrewards.earning.model.RewardsBalance;
+import com.nazjara.cashbackrewards.refund.dao.RefundReversalRepository;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -34,17 +35,20 @@ public class CashbackEarningService {
   private final MerchantCashbackConfigRepository configRepository;
   private final CashbackEntryRepository cashbackEntryRepository;
   private final RewardsBalanceRepository rewardsBalanceRepository;
+  private final RefundReversalRepository refundReversalRepository;
   private final CashbackEarningProperties properties;
   private final TransactionTemplate requiresNewTransactionTemplate;
 
   public CashbackEarningService(MerchantCashbackConfigRepository configRepository,
                                  CashbackEntryRepository cashbackEntryRepository,
                                  RewardsBalanceRepository rewardsBalanceRepository,
+                                 RefundReversalRepository refundReversalRepository,
                                  CashbackEarningProperties properties,
                                  PlatformTransactionManager transactionManager) {
     this.configRepository = configRepository;
     this.cashbackEntryRepository = cashbackEntryRepository;
     this.rewardsBalanceRepository = rewardsBalanceRepository;
+    this.refundReversalRepository = refundReversalRepository;
     this.properties = properties;
     this.requiresNewTransactionTemplate = new TransactionTemplate(transactionManager);
     this.requiresNewTransactionTemplate.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
@@ -83,7 +87,8 @@ public class CashbackEarningService {
     var monthStart = yearMonth.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant();
     var monthEnd = yearMonth.plusMonths(1).atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant();
     var accumulated = cashbackEntryRepository.sumCreditedAmount(request.customerId(), request.merchantId(), monthStart, monthEnd);
-    var monthlyHeadroom = effectiveConfig.getMonthlyCap().subtract(accumulated);
+    var reversed = refundReversalRepository.sumReversedAmountForMonth(request.customerId(), request.merchantId(), monthStart, monthEnd);
+    var monthlyHeadroom = effectiveConfig.getMonthlyCap().subtract(accumulated).add(reversed);
 
     var creditedAmount = CashbackCalculator.calculate(request.amount(), effectiveConfig.getRate(),
         effectiveConfig.getPerTransactionCap(), monthlyHeadroom);
